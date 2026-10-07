@@ -17,6 +17,7 @@ import {
 } from 'lucide-react';
 import { BrandLogo } from './DOMonogram';
 import { PROJECT_TYPES } from '@/data/pricingConfig';
+import { WHATSAPP_NUMBER, CONTACT_EMAIL } from '@/config/site';
 
 const WhatsAppIcon = ({ className = 'w-5 h-5' }: { className?: string }) => (
   <svg
@@ -72,8 +73,20 @@ export default function ContactHub({ bookingUrl }: ContactHubProps) {
     message: '',
   });
 
-  const myWhatsAppNumber = '2347053331253';
-  const directEmail = 'dammieoptimus@gmail.com';
+  // These were hardcoded here as well as living in src/config/site.ts. That file
+  // exists specifically to stop the number and email drifting apart, and having
+  // two copies is how it would have happened. One source now.
+  const myWhatsAppNumber = WHATSAPP_NUMBER;
+  const directEmail = CONTACT_EMAIL;
+
+  // A Nigerian mobile number is +234 followed by 3-3-4. The digits are stored
+  // bare because wa.me requires exactly that, so the readable form is built
+  // here rather than stored — and the two are deliberately different strings.
+  const phoneDisplay = `+${WHATSAPP_NUMBER.slice(0, 3)} ${WHATSAPP_NUMBER.slice(3, 6)} ${WHATSAPP_NUMBER.slice(6, 9)} ${WHATSAPP_NUMBER.slice(9)}`;
+  // tel: wants the bare number with a leading + and no spaces or punctuation.
+  const phoneHref = `tel:+${WHATSAPP_NUMBER}`;
+  const mailtoHref = `mailto:${CONTACT_EMAIL}`;
+
   const whatsappLink = `https://wa.me/${myWhatsAppNumber}?text=Hello%20Dammie%20Optimus%20Solutions!%20I%20would%20like%20to%20arrange%20a%20discovery%20call.`;
 
   // A real booking page (Google Calendar / Calendly) when one is configured.
@@ -505,8 +518,28 @@ export default function ContactHub({ bookingUrl }: ContactHubProps) {
             )}
           </div>
 
-          <div className="mt-6 pt-4 border-t border-slate-800/60 flex items-center justify-between text-xs text-slate-500">
-            <span>Direct Email: {directEmail}</span>
+          <div className="mt-6 pt-4 border-t border-slate-800/60 flex flex-wrap items-center justify-between gap-x-4 gap-y-2 text-xs text-slate-500">
+            {/* Both of these were plain text. Someone told to "call or email"
+                had to read the number or the address off the screen and retype
+                it, on the exact device most likely to be holding it already.
+                The phone number was not displayed at all before this — it only
+                existed as JSON-LD, which no visitor ever sees. */}
+            <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
+              <a
+                href={phoneHref}
+                className="inline-flex items-center gap-1.5 transition-colors hover:text-slate-300"
+              >
+                <Phone className="w-3.5 h-3.5" aria-hidden="true" />
+                <span>{phoneDisplay}</span>
+              </a>
+              <a
+                href={mailtoHref}
+                className="inline-flex items-center gap-1.5 transition-colors hover:text-slate-300"
+              >
+                <Mail className="w-3.5 h-3.5" aria-hidden="true" />
+                <span>{directEmail}</span>
+              </a>
+            </div>
             <span>🔒 Treated as confidential</span>
           </div>
 

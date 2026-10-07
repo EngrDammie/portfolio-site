@@ -417,6 +417,56 @@ try {
   bad(`contents list check failed: ${e.message}`);
 }
 
+console.log('\n9. Contact details are tappable');
+
+try {
+  // Check the SERVED page, not the source. This failure is silent by nature:
+  // plain text renders perfectly, looks deliberate, and nothing breaks until a
+  // visitor is told to "call or email" and has to retype the address on the
+  // device already holding it. There was no tel: and no mailto: anywhere on
+  // the home page before this check existed.
+  let html = null;
+  for (let attempt = 0; attempt < 3 && html === null; attempt++) {
+    try {
+      const res = await fetch(SITE + '/', { redirect: 'follow' });
+      if (res.ok) html = await res.text();
+    } catch {
+      /* transient; retry */
+    }
+  }
+
+  if (html === null) {
+    warn('could not fetch the home page, so contact details were not checked');
+  } else {
+    const tel = [...new Set([...html.matchAll(/href="tel:([^"]+)"/g)].map((m) => m[1]))];
+    const mailto = [...new Set([...html.matchAll(/href="mailto:([^"?]+)/g)].map((m) => m[1]))];
+
+    if (tel.length > 0) ok(`home page has a tappable phone number (tel:${tel[0]})`);
+    else bad('home page has NO tel: link, so the phone number cannot be tapped');
+
+    if (mailto.length > 0) ok(`home page has a tappable email (mailto:${mailto[0]})`);
+    else bad('home page has NO mailto: link, so the email cannot be tapped');
+
+    // The served number must be the one in src/config/site.ts. A tel: link
+    // pointing at a stale number is worse than none, because it dials the
+    // wrong person silently and reports no error anywhere.
+    const site = fs.readFileSync('src/config/site.ts', 'utf8');
+    const configured = (site.match(/WHATSAPP_NUMBER\s*=\s*'(\d+)'/) || [])[1];
+    const configuredMail = (site.match(/CONTACT_EMAIL\s*=\s*'([^']+)'/) || [])[1];
+    if (configured && tel.length > 0) {
+      if (tel.some((t) => t.replace(/[^\d]/g, '') === configured))
+        ok('the served tel: number matches src/config/site.ts');
+      else bad(`the served tel: number does not match src/config/site.ts (${configured})`);
+    }
+    if (configuredMail && mailto.length > 0) {
+      if (mailto.includes(configuredMail)) ok('the served mailto: address matches src/config/site.ts');
+      else bad(`the served mailto: address does not match src/config/site.ts (${configuredMail})`);
+    }
+  }
+} catch (e) {
+  bad(`contact detail check failed: ${e.message}`);
+}
+
 console.log('');
 if (failed) {
   console.log('\x1b[31mPreflight FAILED.\x1b[0m Enquiries are probably being lost.\n');
