@@ -343,6 +343,80 @@ try {
   bad(`share card check failed: ${e.message}`);
 }
 
+console.log('\n8. Internal documents have a complete contents list');
+
+try {
+  const docs = fs.readdirSync('public').filter((f) => f.endsWith('.html'));
+  let checked = 0;
+
+  for (const name of docs) {
+    const src = fs.readFileSync(path.join('public', name), 'utf8');
+    if (!src.includes('<nav class="toc">')) continue;
+    checked++;
+
+    // Scope the contents list to the nav block itself. Searching the whole
+    // file for a section number also matches the footer's "plus 16b, 16c and
+    // 16d" line and every in-body cross-reference, so a global grep reports
+    // success for a section that is not actually listed. That is how 16c of
+    // the playbook shipped unlisted, and how section 17b of the app
+    // documentation shipped with no contents entry and no anchor at all.
+    const nav = src.match(/<nav class="toc">([\s\S]*?)<\/nav>/);
+    if (!nav) {
+      bad(`${name} has a toc class but the nav block did not parse`);
+      continue;
+    }
+
+    const ids = new Set([...src.matchAll(/\bid="([^"]+)"/g)].map((m) => m[1]));
+
+    const tocEntries = [...nav[1].matchAll(/<a href="#([^"]+)">([^<]+)<\/a>/g)].map((m) => ({
+      id: m[1],
+      label: m[2].trim(),
+    }));
+
+    // 1. Every contents entry must resolve to a real element.
+    const broken = tocEntries.filter((t) => !ids.has(t.id)).map((t) => t.id);
+    if (broken.length === 0) ok(`${name}: all ${tocEntries.length} contents entries resolve`);
+    else bad(`${name} contents links to #${broken.join(', #')}, which do not exist`);
+
+    // 2. No internal link anywhere in the document may dangle.
+    const anchors = [...new Set([...src.matchAll(/href="#([^"]+)"/g)].map((m) => m[1]))];
+    const dangling = anchors.filter((a) => !ids.has(a));
+    if (dangling.length === 0) ok(`${name}: no dangling internal anchors`);
+    else bad(`${name} links internally to #${dangling.join(', #')}, which do not exist`);
+
+    // 3. Every numbered section in the body must appear in the contents list.
+    const numbered = [...src.matchAll(/<h3[^>]*>\s*(\d+[a-z]?)\s*(?:&middot;|·)/g)].map((m) => m[1]);
+    // Take the number from the START of each contents label. Matching on a
+    // separator-number-separator pattern instead would let one entry's tail
+    // satisfy the next entry's number, which is the same class of mistake.
+    const listed = new Set(
+      tocEntries.map((t) => (t.label.match(/^\s*(\d+[a-z]?)\s*(?:&middot;|·)/) || [])[1]).filter(Boolean),
+    );
+    const unlisted = [...new Set(numbered)].filter((n) => !listed.has(n));
+    if (numbered.length === 0) ok(`${name}: no numbered sections to check`);
+    else if (unlisted.length === 0) ok(`${name}: all ${new Set(numbered).size} numbered sections are listed`);
+    else bad(`${name} section(s) ${unlisted.join(', ')} are in the body but not in the contents list`);
+
+    // 4. Balanced tags. An unclosed <tr> still renders, because the browser
+    //    closes it — so this never surfaces as "the page looks wrong". One
+    //    such row sat in the app documentation for a while, documenting an
+    //    npm script that does not exist.
+    const unbalanced = [];
+    for (const tag of ['section', 'div', 'table', 'tr', 'td', 'th']) {
+      const open = (src.match(new RegExp(`<${tag}[\\s>]`, 'g')) || []).length;
+      const close = (src.match(new RegExp(`</${tag}>`, 'g')) || []).length;
+      if (open !== close) unbalanced.push(`<${tag}> ${open}/${close}`);
+    }
+    if (unbalanced.length === 0) ok(`${name}: tags balanced`);
+    else bad(`${name} has unbalanced tags: ${unbalanced.join(', ')}`);
+  }
+
+  if (checked > 0) ok(`${checked} internal document(s) checked`);
+  else warn('no internal document has a contents list, so section 8 checked nothing');
+} catch (e) {
+  bad(`contents list check failed: ${e.message}`);
+}
+
 console.log('');
 if (failed) {
   console.log('\x1b[31mPreflight FAILED.\x1b[0m Enquiries are probably being lost.\n');
